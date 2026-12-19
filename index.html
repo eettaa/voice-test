@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#d9d9d9,#2c2c2c);--red:#e4002b;--field:light-dark(#f4f4f4,#1a1a1a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:20px 18px 48px;border-top:8px solid var(--ink)}
+h1{font:800 clamp(32px,9vw,48px)/1.05 Archivo,system-ui,sans-serif;font-stretch:112%;margin:8px 0 4px}
+h2{font-size:17px;margin:32px 0 8px;padding-top:10px;border-top:3px solid var(--ink)}
+p{margin:0 0 8px}
+.sub{color:var(--grey);margin-bottom:20px}
+#warn{display:none;background:var(--red);color:#fff;padding:12px 14px;margin:0 0 16px;font-weight:600}
+#stage{display:grid;justify-items:center;gap:14px;padding:12px 0 4px}
+#mic{width:min(62vw,240px);aspect-ratio:1;border-radius:50%;border:0;background:var(--red);color:#fff;font:800 20px/1.15 Archivo,system-ui,sans-serif;font-stretch:112%;cursor:pointer;display:grid;place-items:center;padding:24px;box-shadow:0 0 0 0 rgb(228 0 43/.4)}
+#mic[data-s=listening]{animation:pulse 1.4s ease-out infinite}
+#mic[data-s=speaking]{background:var(--ink);color:var(--bg)}
+@keyframes pulse{to{box-shadow:0 0 0 28px rgb(228 0 43/0)}}
+@media(prefers-reduced-motion:reduce){#mic[data-s=listening]{animation:none;outline:6px solid var(--ink)}}
+#mic:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+#live{min-height:3.2em;width:100%;font-size:19px;text-align:center}
+#live .int{color:var(--grey)}
+#status{color:var(--grey);font-size:14px;text-align:center;min-height:1.5em}
+#status.err{color:var(--red);font-weight:600}
+#again{display:none}
+button.plain{min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);font:600 16px Archivo,system-ui,sans-serif;cursor:pointer}
+button.plain:disabled{opacity:.4;cursor:default}
+fieldset{border:0;margin:0;padding:0;display:grid;gap:4px}
+label.opt{display:flex;gap:10px;align-items:center;min-height:44px}
+label.opt input{width:22px;height:22px;accent-color:var(--red)}
+.row{display:grid;gap:6px;margin:12px 0}
+select,textarea{font:16px Archivo,system-ui,sans-serif;width:100%;min-height:44px;padding:8px 10px;background:var(--field);color:var(--ink);border:1px solid var(--line)}
+textarea{min-height:76px;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--red);min-height:44px}
+.hint{color:var(--grey);font-size:14px}
+#log{list-style:none;margin:0;padding:0}
+#log li{padding:10px 0;border-bottom:1px solid var(--line)}
+#log .who{font-weight:600}
+#log .meta{color:var(--grey);font-size:14px}
+.empty{color:var(--grey)}
+</style>
+</head>
+<body>
+<main>
+<h1>Voice test</h1>
+<p class="sub">Talk, and Chrome reads back what it heard. Nothing here calls Claude: recognition is Chrome's (Google's speech service) and the voice is your phone's.</p>
+<p id="warn"></p>
+
+<section id="stage">
+  <button id="mic" type="button" data-s="idle">Tap to talk</button>
+  <div id="live" aria-live="polite"></div>
+  <div id="status" role="status"></div>
+  <button id="again" class="plain" type="button">Read it back</button>
+</section>
+
+<h2>How it answers</h2>
+<fieldset>
+  <label class="opt"><input type="radio" name="mode" id="mode-auto" value="auto" checked> Read back after a pause</label>
+  <label class="opt"><input type="radio" name="mode" id="mode-tap" value="tap"> Read back when I tap a button</label>
+  <label class="opt"><input type="checkbox" id="loop"> Keep going: listen again after reading back</label>
+</fieldset>
+<p class="hint">While it listens, tap the button to end your turn at once. While it speaks, tap to cut it off and talk.</p>
+
+<h2>Voice</h2>
+<div class="row">
+  <label for="lang">Language you speak</label>
+  <select id="lang">
+    <option value="en-US">English (US)</option>
+    <option value="en-GB">English (UK)</option>
+    <option value="en-AU">English (Australia)</option>
+    <option value="en-IN">English (India)</option>
+  </select>
+</div>
+<div class="row">
+  <label for="voice">Voice</label>
+  <select id="voice"></select>
+  <span class="hint" id="voice-note"></span>
+</div>
+<div class="row">
+  <label for="rate">Speed: <span id="rate-out">1.0</span>×</label>
+  <input type="range" id="rate" min="0.7" max="1.8" step="0.1" value="1">
+</div>
+<div class="row">
+  <label for="sample">Type something to hear it</label>
+  <textarea id="sample">The wingfoil checks passed: 99 tests, all SPEC items covered. Want me to push the branch?</textarea>
+  <div><button id="say" class="plain" type="button">Speak this</button></div>
+</div>
+
+<h2>Turns</h2>
+<ul id="log"><li class="empty">Nothing yet.</li></ul>
+<p class="hint">"Result after" is the time from when Chrome noticed you stopped talking to its final text.</p>
+</main>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const synth = window.speechSynthesis;
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('vt.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('vt.' + k, JSON.stringify(v)); } catch { /* storage may be off; settings just won't persist */ } }
+  };
+
+  const ERRORS = {
+    'not-allowed': 'Microphone blocked. Tap the icon left of the address, allow the microphone, then try again.',
+    'service-not-allowed': 'Chrome refused speech recognition here. Check Chrome\'s microphone setting for this site.',
+    'no-speech': 'Heard nothing. Tap and try again.',
+    'audio-capture': 'No microphone available. Another app may be using it.',
+    'network': 'Recognition needs Google\'s speech service. Check your connection and try again.',
+    'language-not-supported': 'That language is not supported. Pick another one.'
+  };
+  const LABEL = { idle: 'Tap to talk', listening: 'Listening… tap to finish', speaking: 'Speaking… tap to interrupt' };
+
+  let state = 'idle', rec = null, finalText = '', interimText = '', lastErr = '', tSpeechEnd = 0, lastHeard = '', turns = [];
+
+  const mode = () => $('mode-tap').checked ? 'tap' : 'auto';
+
+  function setState(s) {
+    state = s;
+    $('mic').dataset.s = s;
+    $('mic').textContent = LABEL[s];
+  }
+
+  function status(text, isErr) {
+    $('status').textContent = text;
+    $('status').className = isErr ? 'err' : '';
+  }
+
+  function showLive(fin, int) {
+    const live = $('live');
+    live.textContent = '';
+    live.append(document.createTextNode(fin));
+    if (int) {
+      const span = document.createElement('span');
+      span.className = 'int';
+      span.textContent = (fin ? ' ' : '') + int;
+      live.append(span);
+    }
+  }
+
+  function addTurn(text, meta) {
+    turns.unshift({ text, meta, at: new Date().toLocaleTimeString() });
+    $('log').innerHTML = '';
+    for (const t of turns.slice(0, 30)) {
+      const li = document.createElement('li');
+      const who = document.createElement('div');
+      who.className = 'who';
+      who.textContent = t.text;
+      const m = document.createElement('div');
+      m.className = 'meta';
+      m.textContent = t.at + (t.meta ? ' · ' + t.meta : '');
+      li.append(who, m);
+      $('log').append(li);
+    }
+  }
+
+  function listen() {
+    if (!SR) return;
+    synth.cancel();
+    finalText = ''; interimText = ''; lastErr = ''; tSpeechEnd = 0;
+    $('again').style.display = 'none';
+    showLive('', '');
+    status('');
+    rec = new SR();
+    rec.lang = $('lang').value;
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    rec.onstart = () => setState('listening');
+    rec.onspeechend = () => { tSpeechEnd = performance.now(); };
+    rec.onresult = e => {
+      let fin = '', int = '';
+      for (let i = 0; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) fin += r[0].transcript; else int += r[0].transcript;
+      }
+      finalText = fin; interimText = int;
+      showLive(fin, int);
+    };
+    rec.onerror = e => { lastErr = e.error; };
+    rec.onend = () => { rec = null; turnEnded(); };
+    try {
+      rec.start();
+    } catch (err) {
+      rec = null;
+      setState('idle');
+      status('Could not start listening: ' + err.message + '. Tap to try again.', true);
+    }
+  }
+
+  function turnEnded() {
+    setState('idle');
+    const text = (finalText || interimText).trim();
+    if (!text) {
+      if (lastErr && lastErr !== 'aborted') status(ERRORS[lastErr] || 'Recognition error: ' + lastErr + '. Tap to try again.', true);
+      else status('Heard nothing. Tap and try again.');
+      return;
+    }
+    showLive(text, '');
+    lastHeard = text;
+    const after = tSpeechEnd ? ((performance.now() - tSpeechEnd) / 1000).toFixed(1) + ' s' : 'n/a';
+    addTurn(text, 'result after ' + after);
+    if (mode() === 'auto') {
+      speak(text, true);
+    } else {
+      status('Tap "Read it back" to hear it.');
+      $('again').style.display = '';
+    }
+  }
+
+  // Chrome can stop partway through long utterances, so speak sentence by sentence.
+  function speak(text, fromTurn) {
+    synth.cancel();
+    const parts = text.match(/[^.!?]+[.!?]*\s*/g) || [text];
+    const voice = synth.getVoices().find(v => v.voiceURI === $('voice').value);
+    status('');
+    setState('speaking');
+    parts.forEach((p, i) => {
+      const u = new SpeechSynthesisUtterance(p.trim());
+      if (voice) u.voice = voice;
+      u.lang = voice ? voice.lang : $('lang').value;
+      u.rate = Number($('rate').value);
+      if (i === parts.length - 1) {
+        u.onend = () => {
+          setState('idle');
+          if (fromTurn && mode() === 'auto' && $('loop').checked) listen();
+        };
+      }
+      u.onerror = e => {
+        if (e.error === 'interrupted' || e.error === 'canceled') return;
+        setState('idle');
+        status('Could not speak: ' + e.error + '. Tap "Speak this" to try again.', true);
+      };
+      synth.speak(u);
+    });
+  }
+
+  function fillVoices() {
+    const all = synth.getVoices();
+    const lang = $('lang').value;
+    const sel = $('voice');
+    const saved = store.get('voice', '');
+    const prefix = lang.slice(0, 2).toLowerCase();
+    const voices = all.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(prefix));
+    const list = voices.length ? voices : all;
+    list.sort((a, b) => (b.lang.replace('_', '-') === lang) - (a.lang.replace('_', '-') === lang) || a.name.localeCompare(b.name));
+    sel.innerHTML = '';
+    for (const v of list) {
+      const o = document.createElement('option');
+      o.value = v.voiceURI;
+      o.textContent = v.name + ' (' + v.lang + ')' + (v.localService ? '' : ' · online');
+      sel.append(o);
+    }
+    if (list.some(v => v.voiceURI === saved)) sel.value = saved;
+    $('voice-note').textContent = all.length
+      ? all.length + ' voices on this device. More come from Settings → Text-to-speech → install voice data.'
+      : 'No voices reported yet.';
+  }
+
+  function restore() {
+    $('lang').value = store.get('lang', 'en-US');
+    $('rate').value = store.get('rate', 1);
+    $('rate-out').textContent = Number($('rate').value).toFixed(1);
+    if (store.get('mode', 'auto') === 'tap') $('mode-tap').checked = true;
+    $('loop').checked = store.get('loop', false);
+  }
+
+  restore();
+
+  if (!SR) {
+    $('warn').textContent = 'This browser has no speech recognition. Open this page in Chrome on Android.';
+    $('warn').style.display = 'block';
+    $('mic').disabled = true;
+  }
+  if (!synth) {
+    $('warn').textContent = 'This browser cannot speak. Open this page in Chrome on Android.';
+    $('warn').style.display = 'block';
+  } else {
+    fillVoices();
+    synth.addEventListener('voiceschanged', fillVoices);
+  }
+
+  $('mic').addEventListener('click', () => {
+    if (state === 'listening' && rec) rec.stop();
+    else listen();
+  });
+  $('again').addEventListener('click', () => { if (lastHeard) speak(lastHeard, false); });
+  $('say').addEventListener('click', () => { const t = $('sample').value.trim(); if (t) speak(t, false); });
+  $('lang').addEventListener('change', () => { store.set('lang', $('lang').value); fillVoices(); });
+  $('voice').addEventListener('change', () => store.set('voice', $('voice').value));
+  $('rate').addEventListener('input', () => { $('rate-out').textContent = Number($('rate').value).toFixed(1); store.set('rate', Number($('rate').value)); });
+  for (const id of ['mode-auto', 'mode-tap']) $(id).addEventListener('change', () => store.set('mode', mode()));
+  $('loop').addEventListener('change', () => store.set('loop', $('loop').checked));
+}
+</script>
+</body>
+</html>
